@@ -52,9 +52,14 @@ dependencies {
   implementation("androidx.compose.ui:ui")
   implementation("androidx.compose.ui:ui-tooling-preview")
   implementation("androidx.compose.material3:material3:1.3.1")
+  implementation("androidx.compose.material:material-icons-extended")
 
   implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
   implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+  implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+
+  implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+  implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 
   debugImplementation("androidx.compose.ui:ui-tooling")
   debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -15,7 +15,6 @@ import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
@@ -48,6 +47,8 @@ class BlePeripheralSimulator(
   private val notifyDeviceToAppSubscribers = LinkedHashSet<BluetoothDevice>()
 
   private var deviceEphemeralKeyPair: KeyPair? = null
+
+  private var pairingExpiryRunnable: Runnable? = null
 
   val isBluetoothEnabled: Boolean
     get() = bluetoothAdapter?.isEnabled == true
@@ -84,15 +85,12 @@ class BlePeripheralSimulator(
     }
 
     state.beginPairingSession()
-    state.setSessionKey(null)
     deviceEphemeralKeyPair = null
     rebuildGatt()
+    schedulePairingExpiry()
 
     val localName = "${state.identity.model}-${state.identity.deviceId}"
-    // Keep same lab behavior as iOS simulator: local name + service UUID only.
-    //
-    // Note: changing the global Bluetooth adapter name is often restricted on Android
-    // (even with BLUETOOTH_CONNECT). Rely on advertising payload instead.
+    trySetAdapterName(adapter, localName)
 
     val settings = AdvertiseSettings.Builder()
       .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
@@ -106,10 +104,13 @@ class BlePeripheralSimulator(
       .build()
 
     advertiser?.startAdvertising(settings, data, advertiseCallback)
-    log("Started advertising as $localName (service UUID only; manufacturer JSON is on AAF4).")
+    log("Advertising: local name + service UUID only (manufacturer JSON is on AAF4).")
+    log("Started advertising as $localName.")
   }
 
+  /** Full stop: advertising + GATT (user pressed Stop). */
   fun stop() {
+    cancelPairingExpiry()
     advertiser?.stopAdvertising(advertiseCallback)
     advertiser = null
     isAdvertising = false
@@ -120,22 +121,69 @@ class BlePeripheralSimulator(
     } catch (_: Throwable) {
     }
     gattServer = null
-    log("Advertising stopped.")
+    challengeChar = null
+    appToDeviceChar = null
+    deviceToAppChar = null
+    mfgSnapshotChar = null
+    log("Stopped advertising.")
+  }
+
+  /** Stop advertising only (pairing window / factory reset); keeps GATT server open like iOS. */
+  private fun stopAdvertisingOnly() {
+    cancelPairingExpiry()
+    advertiser?.stopAdvertising(advertiseCallback)
+    advertiser = null
+    isAdvertising = false
+    log("Stopped advertising.")
   }
 
   fun factoryReset() {
-    stop()
+    stopAdvertisingOnly()
     state.factoryReset()
+    state.beginPairingSession()
+    rebuildGatt()
     log("Factory reset: pairing mode, new challenge.")
   }
 
-  fun updateIdentity(deviceId: String, fwVersion: String) {
-    state.setIdentity(deviceId = deviceId.trim(), fwVersion = fwVersion.trim().ifBlank { Defaults.SIMULATED_FW_VERSION })
-    log("Identity updated: device_id=${state.identity.deviceId} fw_version=${state.identity.fwVersion}")
-    if (isAdvertising) {
-      stop()
-      start()
+  fun applyDeviceId(deviceId: String) {
+    state.setIdentity(deviceId = deviceId.trim())
+    rebuildGatt()
+    log("device_id set to ${state.identity.deviceId}")
+  }
+
+  fun applyFirmwareVersion(raw: String) {
+    val before = state.identity.fwVersion
+    state.applyFirmwareVersion(raw)
+    if (state.identity.fwVersion == before) return
+    log("fw_version set to ${state.identity.fwVersion} (GATT AAF4 / OTA current)")
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun trySetAdapterName(adapter: BluetoothAdapter, name: String) {
+    try {
+      if (!adapter.setName(name)) {
+        log("BluetoothAdapter.setName(\"$name\") returned false; scanner may show phone name.")
+      }
+    } catch (e: Throwable) {
+      log("Could not set Bluetooth adapter name to \"$name\" (${e.message ?: "restricted"}); scanner may show phone name.")
     }
+  }
+
+  private fun schedulePairingExpiry() {
+    cancelPairingExpiry()
+    val r = Runnable {
+      if (state.pairingWindowExpired()) {
+        log("Pairing window expired (10 min). Stopping advertising.")
+        stopAdvertisingOnly()
+      }
+    }
+    pairingExpiryRunnable = r
+    mainHandler.postDelayed(r, LabDefaults.PAIRING_WINDOW_SEC * 1000)
+  }
+
+  private fun cancelPairingExpiry() {
+    pairingExpiryRunnable?.let { mainHandler.removeCallbacks(it) }
+    pairingExpiryRunnable = null
   }
 
   @SuppressLint("MissingPermission")
@@ -282,7 +330,6 @@ class BlePeripheralSimulator(
           if (enable) {
             notifyChallengeSubscribers.add(device)
             log("Central subscribed to AAF1 (challenge).")
-            // Send the current challenge immediately, matching iOS lab behavior.
             notifyChallenge(device)
           } else {
             notifyChallengeSubscribers.remove(device)
@@ -347,15 +394,16 @@ class BlePeripheralSimulator(
   private fun handleAppPayload(data: ByteArray) {
     val raw = try {
       String(data, StandardCharsets.UTF_8)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
       log("Invalid UTF-8 from central.")
       return
     }
 
     val obj = try {
       JSONObject(raw)
-    } catch (e: Exception) {
+    } catch (_: Exception) {
       log("Invalid JSON from central.")
+      state.recordFailedPairing()
       return
     }
 
@@ -402,7 +450,7 @@ class BlePeripheralSimulator(
         val ctB64 = obj.optString("ct_b64", "")
         val hasPlaintextSsidField = obj.has("ssid") && !obj.isNull("ssid")
         val sk = state.sessionKey
-        if (!ivB64.isNullOrBlank() && !ctB64.isNullOrBlank() && sk != null) {
+        if (ivB64.isNotBlank() && ctB64.isNotBlank() && sk != null) {
           try {
             val iv = Base64.decode(ivB64, Base64.DEFAULT)
             val ct = Base64.decode(ctB64, Base64.DEFAULT)
@@ -457,7 +505,7 @@ class BlePeripheralSimulator(
           err.put("state", "error")
           err.put("error_code", "wifi_required")
           notifyDeviceToApp(err.toString())
-          log("ota_start rejected: Wi‑Fi not configured.")
+          log("ota_start rejected: Wi‑Fi not configured (complete provisioning first).")
           return
         }
         val target = obj.optString("target_version", "").trim()
@@ -470,10 +518,10 @@ class BlePeripheralSimulator(
           log("ota_start: missing target_version")
           return
         }
-        val downloadUrl = obj.optString("download_url", "—")
-        val sha = obj.optString("sha256", "—")
-        log("ota_start target=$target download_url=$downloadUrl sha256=${sha.take(8)}…")
-        state.setIdentity(fwVersion = target)
+        val downloadUrl = obj.optString("download_url", "")
+        val sha = obj.optString("sha256", "")
+        log("ota_start target=$target download_url=${if (downloadUrl.isEmpty()) "—" else downloadUrl} sha256=${sha.take(8)}…")
+        state.applyFirmwareVersion(target)
         val ok = JSONObject()
         ok.put("type", "ota_status")
         ok.put("state", "completed")
@@ -485,4 +533,3 @@ class BlePeripheralSimulator(
     }
   }
 }
-

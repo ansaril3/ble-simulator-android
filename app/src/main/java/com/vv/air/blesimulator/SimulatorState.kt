@@ -1,6 +1,7 @@
 package com.vv.air.blesimulator
 
 import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicInteger
 
 data class DeviceIdentity(
   val deviceId: String,
@@ -9,15 +10,21 @@ data class DeviceIdentity(
   val publicKeyId: String,
 )
 
+/**
+ * In-memory state aligned with iOS [AirFryerSimulatorState].
+ */
 class SimulatorState(
   identity: DeviceIdentity = DeviceIdentity(
     deviceId = "AFR-SIM001",
     model = "VV-AF-01",
-    fwVersion = Defaults.SIMULATED_FW_VERSION,
+    fwVersion = LabDefaults.SIMULATED_FW_VERSION,
     publicKeyId = "pk-01",
   ),
 ) {
   var identity: DeviceIdentity = identity
+    private set
+
+  var pairingExpiresAtMillis: Long? = null
     private set
 
   var lastWifiSsid: String = ""
@@ -38,11 +45,23 @@ class SimulatorState(
   var sessionKey: ByteArray? = null
     private set
 
-  fun beginPairingSession() {
+  private val failedPairingAttempts = AtomicInteger(0)
+
+  fun failedPairingAttempts(): Int = failedPairingAttempts.get()
+
+  fun beginPairingSession(durationSec: Long = LabDefaults.PAIRING_WINDOW_SEC) {
+    pairingExpiresAtMillis = System.currentTimeMillis() + durationSec * 1000
     rotateChallenge()
   }
 
+  fun pairingWindowExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
+    val end = pairingExpiresAtMillis ?: return false
+    return nowMillis >= end
+  }
+
   fun factoryReset() {
+    pairingExpiresAtMillis = null
+    failedPairingAttempts.set(0)
     authenticated = false
     wifiConfigured = false
     claimTokenReceived = false
@@ -57,10 +76,16 @@ class SimulatorState(
   }
 
   fun setIdentity(deviceId: String? = null, fwVersion: String? = null) {
-    identity = identity.copy(
-      deviceId = deviceId ?: identity.deviceId,
-      fwVersion = fwVersion ?: identity.fwVersion,
-    )
+    val newId = deviceId?.trim()?.takeIf { it.isNotEmpty() } ?: identity.deviceId
+    val newFw = fwVersion?.trim()?.takeIf { it.isNotEmpty() } ?: identity.fwVersion
+    identity = identity.copy(deviceId = newId, fwVersion = newFw)
+  }
+
+  fun applyFirmwareVersion(raw: String) {
+    val t = raw.trim()
+    val v = if (t.isEmpty()) LabDefaults.SIMULATED_FW_VERSION else t
+    if (v == identity.fwVersion) return
+    identity = identity.copy(fwVersion = v)
   }
 
   fun markAuthenticated() {
@@ -81,14 +106,13 @@ class SimulatorState(
     claimTokenReceived = true
   }
 
+  fun recordFailedPairing() {
+    failedPairingAttempts.incrementAndGet()
+  }
+
   private fun makeNonce(): String {
     val bytes = ByteArray(8)
     SecureRandom().nextBytes(bytes)
     return bytes.joinToString("") { b -> "%02x".format(b) }
   }
 }
-
-object Defaults {
-  const val SIMULATED_FW_VERSION = "1.0.0"
-}
-
