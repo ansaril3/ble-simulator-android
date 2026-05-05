@@ -90,7 +90,9 @@ class BlePeripheralSimulator(
 
     val localName = "${state.identity.model}-${state.identity.deviceId}"
     // Keep same lab behavior as iOS simulator: local name + service UUID only.
-    adapter.name = localName
+    //
+    // Note: changing the global Bluetooth adapter name is often restricted on Android
+    // (even with BLUETOOTH_CONNECT). Rely on advertising payload instead.
 
     val settings = AdvertiseSettings.Builder()
       .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
@@ -398,7 +400,7 @@ class BlePeripheralSimulator(
       "wifi_config" -> {
         val ivB64 = obj.optString("iv_b64", "")
         val ctB64 = obj.optString("ct_b64", "")
-        val ssidPlain = obj.optString("ssid", null)
+        val hasPlaintextSsidField = obj.has("ssid") && !obj.isNull("ssid")
         val sk = state.sessionKey
         if (!ivB64.isNullOrBlank() && !ctB64.isNullOrBlank() && sk != null) {
           try {
@@ -427,7 +429,7 @@ class BlePeripheralSimulator(
           }
           return
         }
-        if (ssidPlain != null) {
+        if (hasPlaintextSsidField) {
           val err = JSONObject()
           err.put("type", "wifi_status")
           err.put("state", "error")
