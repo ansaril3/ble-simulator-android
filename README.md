@@ -190,14 +190,14 @@ The VV Air client may use **`GET /airfryer/device/status`** (polling) instead of
 
 ## 7. Lab cloud (backend): what you need to test
 
-The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.md`. To actually hit the deployed lab API you also need **host + MQTT login**. Defaults are in `LabDefaults.kt` (same values as iOS `BleSimulatorDefaults`).
+The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.md`. To actually hit the deployed lab API you also need **host + MQTT login**. Copy `.env.example` → `.env` and set `MQTT_USERNAME` / `MQTT_PASSWORD` (same names as `air-backend`). Gradle injects them into `BuildConfig` at build time; host/port defaults stay in `LabDefaults.kt`.
 
 | Setting | Lab default |
 |---------|-------------|
 | HTTP API (working) | `http://airfryer.caligram.site:8080` |
 | MQTT host | `airfryer.caligram.site` |
 | MQTT port | **1883**, plain TCP (`tcp://…`) |
-| MQTT username / password | See `LabDefaults.kt` (`MQTT_USERNAME`, `MQTT_PASSWORD`) |
+| MQTT username / password | `.env` (`MQTT_USERNAME`, `MQTT_PASSWORD`) — not committed |
 
 **Anonymous MQTT is rejected** (CONNACK 5). Username and password are required.
 
@@ -207,7 +207,7 @@ The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.
 |------|------|
 | `GET /airfryer/firmware/available` | **None** |
 | `GET /airfryer/recipes/by-barcode/{code}` | **None** |
-| MQTT publish `…/telemetry`, `…/ota/status`; subscribe `…/commands` | **MQTT user + password** (`LabDefaults.kt`) |
+| MQTT publish `…/telemetry`, `…/ota/status`; subscribe `…/commands` | **MQTT user + password** (`.env`) |
 | `GET /airfryer/firmware/check` | `Authorization: Bearer <device_token>` after `device/register` |
 | `POST /airfryer/device/register` | `Authorization: Bearer <claim_token>` from the **phone pairing** flow (cloud issues it; not a static secret in this repo) |
 | `GET /airfryer/device/status` | **User** session JWT (phone app), not a device token |
@@ -230,17 +230,18 @@ The app default HTTP base `https://airfryer.caligram.site` (port **443**) curren
 
 MQTT **8883** TLS handshake did not complete from a typical client; use **1883** for lab.
 
-In the Android UI, set **API base** to `http://airfryer.caligram.site:8080` if firmware/barcode HTTP fails. MQTT fields can stay at the `LabDefaults` host/port/user/pass.
+In the Android UI, set **API base** to `http://airfryer.caligram.site:8080` if firmware/barcode HTTP fails. MQTT user/pass come from `.env` at build time (then persist in the form via `SimulatorPrefs`).
 
 ---
 
 ## 8. Build and run
 
+- Copy `.env.example` to `.env` and fill `MQTT_USERNAME` / `MQTT_PASSWORD` before building.
 - Open this repo in Android Studio; build for a **physical Android phone** with BLE (GATT **peripheral / advertise** is limited or missing on many AVDs).
 - Android 12+: grant runtime **Nearby devices** (Connect / Advertise). The app has a permission request button.
-- In the form, set **HTTP API base** and **MQTT** as in section 7 (not only `air-backend/.env` on a local laptop). This lab client uses **plain TCP** (`tcp://host:port`).
+- In the form, set **HTTP API base** and **MQTT** as in section 7. This lab client uses **plain TCP** (`tcp://host:port`).
 
-Default constants: `LabDefaults` in `LabDefaults.kt`. HTTP/MQTT fields persist via `SimulatorPrefs.kt`.
+Non-secret defaults: `LabDefaults.kt`. HTTP/MQTT fields persist via `SimulatorPrefs.kt`.
 
 Emulator is useful for UI, HTTP, and MQTT without radio. For real GATT/ADV, use a physical device.
 

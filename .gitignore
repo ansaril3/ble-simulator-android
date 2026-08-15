@@ -3,6 +3,7 @@
 build/
 captures/
 local.properties
+.env
 *.iml
 **/.DS_Store
 

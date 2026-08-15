@@ -10,8 +10,12 @@ object LabDefaults {
   const val TELEMETRY_API_BASE_URL = "https://airfryer.caligram.site"
   const val MQTT_BROKER_HOST = "airfryer.caligram.site"
   const val MQTT_BROKER_PORT = "1883"
-  const val MQTT_USERNAME = "airfryer_..rewr13"
-  const val MQTT_PASSWORD = "airfryer..rewr13."
+
+  /** From `.env` / `MQTT_USERNAME` at build time (`BuildConfig`). */
+  val MQTT_USERNAME: String = BuildConfig.MQTT_USERNAME
+
+  /** From `.env` / `MQTT_PASSWORD` at build time (`BuildConfig`). */
+  val MQTT_PASSWORD: String = BuildConfig.MQTT_PASSWORD
 
   const val PAIRING_WINDOW_SEC = 600L
   const val CLOUD_TELEMETRY_INTERVAL_SEC = 10

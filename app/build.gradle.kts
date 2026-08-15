@@ -4,6 +4,26 @@ plugins {
   id("org.jetbrains.kotlin.plugin.compose")
 }
 
+fun loadDotEnv(file: java.io.File): Map<String, String> {
+  if (!file.exists()) return emptyMap()
+  return file.readLines()
+    .map { it.trim() }
+    .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+    .associate { line ->
+      val idx = line.indexOf('=')
+      line.substring(0, idx).trim() to line.substring(idx + 1).trim().trim('"')
+    }
+}
+
+fun envOrDotEnv(key: String): String {
+  val fromEnv = System.getenv(key)?.trim().orEmpty()
+  if (fromEnv.isNotEmpty()) return fromEnv
+  return loadDotEnv(rootProject.file(".env"))[key].orEmpty()
+}
+
+fun String.asBuildConfigLiteral(): String =
+  "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
   namespace = "com.vv.air.blesimulator"
   compileSdk = 35
@@ -14,6 +34,8 @@ android {
     targetSdk = 35
     versionCode = 1
     versionName = "0.1.0"
+    buildConfigField("String", "MQTT_USERNAME", envOrDotEnv("MQTT_USERNAME").asBuildConfigLiteral())
+    buildConfigField("String", "MQTT_PASSWORD", envOrDotEnv("MQTT_PASSWORD").asBuildConfigLiteral())
   }
 
   buildTypes {
@@ -36,6 +58,7 @@ android {
 
   buildFeatures {
     compose = true
+    buildConfig = true
   }
 
   packaging {
