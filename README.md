@@ -194,7 +194,7 @@ The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.
 
 | Setting | Lab default |
 |---------|-------------|
-| HTTP API (working) | `http://airfryer.caligram.site:8080` |
+| HTTP API | `https://airfryer.caligram.site` |
 | MQTT host | `airfryer.caligram.site` |
 | MQTT port | **1883**, plain TCP (`tcp://…`) |
 | MQTT username / password | `.env` (`MQTT_USERNAME`, `MQTT_PASSWORD`) — not committed |
@@ -217,20 +217,20 @@ There is **no extra API key** in this README for firmware HTTP. Pairing/claim to
 Quick checks (no claim token):
 
 ```bash
-curl -sS http://airfryer.caligram.site:8080/health
-curl -sS -H 'Accept: application/json' http://airfryer.caligram.site:8080/airfryer/firmware/available
-curl -sS -H 'Accept: application/json' http://airfryer.caligram.site:8080/airfryer/recipes/by-barcode/4601234567890
+curl -sS https://airfryer.caligram.site/health
+curl -sS -H 'Accept: application/json' https://airfryer.caligram.site/airfryer/firmware/available
+curl -sS -H 'Accept: application/json' https://airfryer.caligram.site/airfryer/recipes/by-barcode/4601234567890
 ```
 
-### 7.2 TLS / HTTPS caveat (lab)
+### 7.2 TLS / HTTPS
 
-The app default HTTP base `https://airfryer.caligram.site` (port **443**) currently fails TLS (certificate does not match the host; CDN returns HTTP 400). The Go API on **`:8080` over HTTP** is what works for lab.
+Lab API: **`https://airfryer.caligram.site`** (Caddy, Let's Encrypt, port **443** → `127.0.0.1:8080`). HTTP `:80` redirects to HTTPS.
 
-`firmware/available` still advertises `download_url` as `https://airfryer.caligram.site/airfryer/ota/` — that HTTPS URL has the same cert problem. For a lab OTA download use `http://airfryer.caligram.site:8080/airfryer/ota/` until TLS is fixed.
+Raw Go listen **`:8080`** is still open (Docker publish) and does not use TLS; prefer HTTPS for clients.
 
-MQTT **8883** TLS handshake did not complete from a typical client; use **1883** for lab.
+MQTT **1883** is plain TCP. MQTT **8883** is not required for this lab broker.
 
-In the Android UI, set **API base** to `http://airfryer.caligram.site:8080` if firmware/barcode HTTP fails. MQTT user/pass come from `.env` at build time (then persist in the form via `SimulatorPrefs`).
+In the Android UI, API base can stay `https://airfryer.caligram.site` (same as `LabDefaults`). MQTT user/pass come from `.env` at build time (then persist in the form via `SimulatorPrefs`).
 
 ---
 
