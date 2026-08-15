@@ -222,15 +222,9 @@ curl -sS -H 'Accept: application/json' https://airfryer.caligram.site/airfryer/f
 curl -sS -H 'Accept: application/json' https://airfryer.caligram.site/airfryer/recipes/by-barcode/4601234567890
 ```
 
-### 7.2 TLS / HTTPS
+### 7.2 TLS
 
-Lab API: **`https://airfryer.caligram.site`** (Caddy, Let's Encrypt, port **443** → `127.0.0.1:8080`). HTTP `:80` redirects to HTTPS.
-
-Raw Go listen **`:8080`** is still open (Docker publish) and does not use TLS; prefer HTTPS for clients.
-
-MQTT **1883** is plain TCP. MQTT **8883** is not required for this lab broker.
-
-In the Android UI, API base can stay `https://airfryer.caligram.site` (same as `LabDefaults`). MQTT user/pass come from `.env` at build time (then persist in the form via `SimulatorPrefs`).
+HTTP API is **HTTPS** on `https://airfryer.caligram.site` (port 443). MQTT is **plain TCP on 1883**.
 
 ---
 
