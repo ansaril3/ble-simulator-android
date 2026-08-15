@@ -188,11 +188,58 @@ The VV Air client may use **`GET /airfryer/device/status`** (polling) instead of
 
 ---
 
-## 7. Build and run
+## 7. Lab cloud (backend): what you need to test
+
+The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.md`. To actually hit the deployed lab API you also need **host + MQTT login**. Defaults are in `LabDefaults.kt` (same values as iOS `BleSimulatorDefaults`).
+
+| Setting | Lab default |
+|---------|-------------|
+| HTTP API (working) | `http://airfryer.caligram.site:8080` |
+| MQTT host | `airfryer.caligram.site` |
+| MQTT port | **1883**, plain TCP (`tcp://…`) |
+| MQTT username | `airfryer_..rewr13` |
+| MQTT password | `airfryer..rewr13.` |
+
+**Anonymous MQTT is rejected** (CONNACK 5). Username and password are required.
+
+### 7.1 Auth: keys you do *not* need vs tokens you *do*
+
+| Call | Auth |
+|------|------|
+| `GET /airfryer/firmware/available` | **None** |
+| `GET /airfryer/recipes/by-barcode/{code}` | **None** |
+| MQTT publish `…/telemetry`, `…/ota/status`; subscribe `…/commands` | **MQTT user + password** (table above) |
+| `GET /airfryer/firmware/check` | `Authorization: Bearer <device_token>` after `device/register` |
+| `POST /airfryer/device/register` | `Authorization: Bearer <claim_token>` from the **phone pairing** flow (cloud issues it; not a static secret in this repo) |
+| `GET /airfryer/device/status` | **User** session JWT (phone app), not a device token |
+
+There is **no extra API key** in this README for firmware HTTP. Pairing/claim tokens are minted at runtime (user logs into VV Air → BLE challenge → cloud claim). This simulator **does not** call `device/register`; firmware must.
+
+Quick checks (no claim token):
+
+```bash
+curl -sS http://airfryer.caligram.site:8080/health
+curl -sS -H 'Accept: application/json' http://airfryer.caligram.site:8080/airfryer/firmware/available
+curl -sS -H 'Accept: application/json' http://airfryer.caligram.site:8080/airfryer/recipes/by-barcode/4601234567890
+```
+
+### 7.2 TLS / HTTPS caveat (lab)
+
+The app default HTTP base `https://airfryer.caligram.site` (port **443**) currently fails TLS (certificate does not match the host; CDN returns HTTP 400). The Go API on **`:8080` over HTTP** is what works for lab.
+
+`firmware/available` still advertises `download_url` as `https://airfryer.caligram.site/airfryer/ota/` — that HTTPS URL has the same cert problem. For a lab OTA download use `http://airfryer.caligram.site:8080/airfryer/ota/` until TLS is fixed.
+
+MQTT **8883** TLS handshake did not complete from a typical client; use **1883** for lab.
+
+In the Android UI, set **API base** to `http://airfryer.caligram.site:8080` if firmware/barcode HTTP fails. MQTT fields can stay at the `LabDefaults` host/port/user/pass.
+
+---
+
+## 8. Build and run
 
 - Open this repo in Android Studio; build for a **physical Android phone** with BLE (GATT **peripheral / advertise** is limited or missing on many AVDs).
 - Android 12+: grant runtime **Nearby devices** (Connect / Advertise). The app has a permission request button.
-- In the form, set the **HTTP API base** (same as firmware for `firmware/available` and `recipes/by-barcode`) and **MQTT broker** settings (host/port/credentials as in `air-backend/.env`, `MQTT_BROKER_URL`; port often **1883** or **8883** for TLS). This lab client uses **plain TCP** (`tcp://host:port`); firmware should use the TLS settings from the backend env when required.
+- In the form, set **HTTP API base** and **MQTT** as in section 7 (not only `air-backend/.env` on a local laptop). This lab client uses **plain TCP** (`tcp://host:port`).
 
 Default constants: `LabDefaults` in `LabDefaults.kt`. HTTP/MQTT fields persist via `SimulatorPrefs.kt`.
 
@@ -215,7 +262,7 @@ In the **Reset** section, **Factory reset** mimics a user-triggered full device 
 
 ---
 
-## 8. Hardware porting checklist
+## 9. Hardware porting checklist
 
 - [ ] Same **semantic** GATT roles (even if UUIDs differ): challenge, command write, notify responses, manufacturer snapshot as needed. Prefer **Manufacturer Specific Data** in ADV on real hardware (`bluetooth.md` §2.2); AAF4 is a lab workaround.
 - [ ] Challenge → cloud → `auth_response`; **verify signature**; **ECDH + AES-CTR** for `wifi_config`; reject plaintext once crypto is required.
