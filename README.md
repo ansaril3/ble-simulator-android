@@ -197,8 +197,7 @@ The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.
 | HTTP API (working) | `http://airfryer.caligram.site:8080` |
 | MQTT host | `airfryer.caligram.site` |
 | MQTT port | **1883**, plain TCP (`tcp://…`) |
-| MQTT username | `airfryer_..rewr13` |
-| MQTT password | `airfryer..rewr13.` |
+| MQTT username / password | See `LabDefaults.kt` (`MQTT_USERNAME`, `MQTT_PASSWORD`) |
 
 **Anonymous MQTT is rejected** (CONNACK 5). Username and password are required.
 
@@ -208,7 +207,7 @@ The **protocol** (paths, JSON, MQTT topics) is in sections 2–6 and `bluetooth.
 |------|------|
 | `GET /airfryer/firmware/available` | **None** |
 | `GET /airfryer/recipes/by-barcode/{code}` | **None** |
-| MQTT publish `…/telemetry`, `…/ota/status`; subscribe `…/commands` | **MQTT user + password** (table above) |
+| MQTT publish `…/telemetry`, `…/ota/status`; subscribe `…/commands` | **MQTT user + password** (`LabDefaults.kt`) |
 | `GET /airfryer/firmware/check` | `Authorization: Bearer <device_token>` after `device/register` |
 | `POST /airfryer/device/register` | `Authorization: Bearer <claim_token>` from the **phone pairing** flow (cloud issues it; not a static secret in this repo) |
 | `GET /airfryer/device/status` | **User** session JWT (phone app), not a device token |
